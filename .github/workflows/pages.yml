@@ -1,0 +1,71 @@
+name: Testar e publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    name: Testes (dados, regras e navegador)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Dados, regras, geradores e site (sem rede)
+        run: npm test
+      - name: Instalar o navegador de teste
+        run: npx playwright-core install --with-deps chromium
+      - name: Testes de ponta a ponta (celular, 320 px e desktop)
+        run: npm run test:e2e
+      - name: Guardar prints dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prints-dos-testes
+          path: e2e-prints
+          retention-days: 7
+
+  publicar:
+    name: Publicar no GitHub Pages
+    needs: testes
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar o site (só os arquivos da página)
+        run: |
+          mkdir -p _site
+          cp -r index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png apple-touch-icon.png css js data fonts _site/
+          touch _site/.nojekyll
+          # cada publicação ganha um carimbo próprio: o navegador nunca mistura arquivo novo com antigo
+          V="${GITHUB_SHA::7}"
+          sed -i "s/?v=dev/?v=$V/g" _site/index.html _site/sw.js
+          find _site/js -name '*.js' -exec sed -i "s/?v=dev/?v=$V/g" {} +
+          sed -i "s/const VERSAO = 'dev';/const VERSAO = '$V';/" _site/js/app.js _site/sw.js
+          grep -q "?v=$V" _site/index.html
+          grep -q "const VERSAO = '$V';" _site/js/app.js
+          grep -q "const VERSAO = '$V';" _site/sw.js
+          ! grep -rn "?v=dev\|VERSAO = 'dev'" _site/index.html _site/sw.js _site/js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

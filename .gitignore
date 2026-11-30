@@ -1,0 +1,5 @@
+node_modules/
+e2e-prints/
+graphify-out/
+.claude/
+_site/

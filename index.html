@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="Simulado para a certificação por competência do SENAI: Técnico em Manutenção Automotiva. Questões comentadas, cálculos, paquímetro, micrômetro e roteiros da prova prática.">
+  <meta name="theme-color" content="#18202C">
+  <title>Torque · Simulado SENAI Manutenção Automotiva</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fontes.css?v=dev">
+  <link rel="stylesheet" href="css/app.css?v=dev">
+  <script type="module" src="js/app.js?v=dev"></script>
+</head>
+<body>
+  <a class="pular" href="#app">Pular para o conteúdo</a>
+  <header class="topo">
+    <a class="marca" href="#/" aria-label="Torque, página inicial">
+      <svg viewBox="0 0 64 64" class="logo" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#18202C"/><path d="M12 42 A20 20 0 0 1 52 42" fill="none" stroke="#3A4558" stroke-width="7" stroke-linecap="round"/><path d="M12 42 A20 20 0 0 1 46.14 27.86" fill="none" stroke="#F26B1D" stroke-width="7" stroke-linecap="round"/><line x1="32" y1="42" x2="41.19" y2="32.81" stroke="#F4F1EA" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="42" r="5" fill="#F4F1EA"/></svg>
+      <span><strong>TORQUE</strong><small>Simulado SENAI · Manutenção Automotiva</small></span>
+    </a>
+  </header>
+  <main id="app" class="conteudo" tabindex="-1"><p class="carregando">Carregando o simulado…</p></main>
+  <p id="aviso" class="aviso" role="status" hidden></p>
+  <nav class="nav" aria-label="Navegação principal">
+    <a href="#/" data-rota=""><span aria-hidden="true">⌂</span>Início</a>
+    <a href="#/simulados" data-rota="simulados"><span aria-hidden="true">⏱</span>Simulado</a>
+    <a href="#/treino" data-rota="treino"><span aria-hidden="true">◎</span>Treino</a>
+    <a href="#/desempenho" data-rota="desempenho"><span aria-hidden="true">▤</span>Desempenho</a>
+  </nav>
+  <noscript><p class="carregando">Ative o JavaScript para usar o simulado.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "simulado-senai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Torque: simulado para a certificação por competência do SENAI, Técnico em Manutenção Automotiva.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e/run.mjs e2e-prints"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}
