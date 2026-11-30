@@ -244,7 +244,10 @@ function rResultado(idx) {
   const tipo = TIPOS_SIMULADO[h.tipo]?.nome ?? 'Simulado';
   const areas = Object.entries(h.porArea).sort((a, b) => a[1].pct - b[1].pct).map(([a, r]) => `
     <li><span>${esc(nomeArea(a))}</span>${barra(r.pct, r.pct >= NOTA_MINIMA ? 'ok' : 'baixa')}<span class="num">${r.acertos}/${r.total}</span></li>`).join('');
-  const lista = h.questoes.map((q, i) => `<details class="rev ${h.respostas[i] === q.correta ? 'ok' : 'nao'}"><summary>${i + 1}. ${esc(q.pergunta)}</summary>${cartaoQuestao(q, { escolhida: h.respostas[i], revelar: true })}</details>`).join('');
+  const lista = h.questoes.map((q, i) => {
+    const ok = h.respostas[i] === q.correta;
+    return `<details class="rev ${ok ? 'ok' : 'nao'}"><summary><span class="selo-rev" aria-label="${ok ? 'Certa' : 'Errada'}">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(q.pergunta)}</summary>${cartaoQuestao(q, { escolhida: h.respostas[i], revelar: true })}</details>`;
+  }).join('');
   const erradas = h.questoes.filter((q, i) => h.respostas[i] !== q.correta).length;
   tela(`${voltar()}<h1>Resultado</h1>
     <section class="resultado ${h.aprovado ? 'aprovado' : 'reprovado'}">
