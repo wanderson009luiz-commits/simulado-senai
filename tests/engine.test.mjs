@@ -3,10 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NOTA_MINIMA, criarRng, embaralhar, prepararQuestao, distribuir, cotasPorArea, montarSimulado, montarTreino,
+  INTERVALOS_DIAS, paraRevisar, planoDiario, sequenciaDias, chaveDia,
   corrigir, registrar, estatisticas, prontidao, segundosRestantes, formatarTempo, fmtNum, lerNumero,
-} from '../js/engine.js';
-import { BANCO } from '../js/banco.js';
-import { TIPOS_SIMULADO, PESOS_GERAIS } from '../js/areas.js';
+} from '../js/engine.js?v=dev';
+import { BANCO } from '../js/banco.js?v=dev';
+import { TIPOS_SIMULADO, PESOS_GERAIS } from '../js/areas.js?v=dev';
 
 test('embaralhar mantém os mesmos itens e o rng com semente se repete', () => {
   const a = embaralhar([1, 2, 3, 4, 5, 6], criarRng(7));
@@ -70,11 +71,11 @@ test('montarSimulado prioriza questões nunca vistas', () => {
 });
 
 test('montarTreino filtra área e modo', () => {
-  const progresso = { mo01: { v: 1, a: 0, ok: false, t: 1 }, mo02: { v: 2, a: 2, ok: true, t: 1 } };
+  const progresso = { mt01: { v: 1, a: 0, ok: false, t: 1 }, mt02: { v: 2, a: 2, ok: true, t: 1 } };
   const erros = montarTreino(BANCO, { modo: 'erros', qtd: 10, progresso, rng: criarRng(1) });
-  assert.deepEqual(erros.map((q) => q.id), ['mo01']);
+  assert.deepEqual(erros.map((q) => q.id), ['mt01']);
   const novas = montarTreino(BANCO, { areas: ['motor'], modo: 'novas', qtd: 50, progresso, rng: criarRng(1) });
-  assert.ok(novas.every((q) => q.area === 'motor' && q.id !== 'mo01' && q.id !== 'mo02'));
+  assert.ok(novas.every((q) => q.area === 'motor' && q.id !== 'mt01' && q.id !== 'mt02'));
 });
 
 test('corrigir: conta acertos, brancos, áreas e aplica a nota mínima de 60%', () => {
@@ -94,9 +95,9 @@ test('corrigir: conta acertos, brancos, áreas e aplica a nota mínima de 60%', 
 
 test('registrar, estatisticas e prontidao', () => {
   let p = {};
-  p = registrar(p, 'mo01', false, 10);
-  p = registrar(p, 'mo01', true, 20);
-  assert.deepEqual(p.mo01, { v: 2, a: 1, ok: true, t: 20 });
+  p = registrar(p, 'mt01', false, 10);
+  p = registrar(p, 'mt01', true, 20);
+  assert.deepEqual(p.mt01, { v: 2, a: 1, ok: true, t: 20, cx: 1, d: 20 + 86_400_000 });
   const st = estatisticas(BANCO, p);
   assert.equal(st.motor.vistas, 1);
   assert.equal(st.motor.dominadas, 1);
@@ -122,4 +123,50 @@ test('números no formato brasileiro e leitura do que a pessoa digita', () => {
   assert.ok(Number.isNaN(lerNumero('abc')));
   assert.ok(Number.isNaN(lerNumero('12,3,4')));
   assert.ok(Number.isNaN(lerNumero(undefined)));
+});
+
+test('corrigir com unidades: exige 60% em cada uma, além do geral', () => {
+  const qs = Array.from({ length: 10 }, (_, i) => ({ id: `x${i}`, area: i < 5 ? 'fund' : 'trans', correta: 0, nivel: 1 }));
+  const unidades = TIPOS_SIMULADO.uc2.unidades;
+  const r = corrigir(qs, [0, 0, 0, 0, 0, 0, 0, 1, 1, 1], { unidades });
+  assert.equal(r.pct, 70);
+  assert.equal(r.porUnidade.length, 2);
+  assert.equal(r.porUnidade[1].pct, 40);
+  assert.equal(r.aprovado, false, 'geral 70%, mas transmissão 40%');
+  assert.equal(corrigir(qs, [0, 0, 0, 1, 1, 0, 0, 0, 1, 1], { unidades }).aprovado, true);
+  assert.equal(r.porNivel[1].total, 10);
+});
+
+test('revisão espaçada: acerto sobe de caixa e demora mais; erro volta já', () => {
+  let p = {};
+  p = registrar(p, 'a', true, 0);
+  assert.equal(p.a.d, INTERVALOS_DIAS[1] * 86_400_000);
+  p = registrar(p, 'a', true, 0);
+  assert.equal(p.a.d, INTERVALOS_DIAS[2] * 86_400_000);
+  p = registrar(p, 'a', false, 0);
+  assert.equal(p.a.cx, 0);
+  p = registrar(p, 'b', true, 0);
+  assert.deepEqual(paraRevisar([{ id: 'a' }, { id: 'b' }, { id: 'c' }], p, 0).map((q) => q.id), ['a']);
+  assert.deepEqual(paraRevisar([{ id: 'b' }, { id: 'a' }], p, 2 * 86_400_000).map((q) => q.id), ['a', 'b']);
+});
+
+test('plano até a prova e sequência de dias', () => {
+  const agora = new Date(2026, 11, 28, 10).getTime();
+  assert.equal(planoDiario({ dataProva: '', agora }), null);
+  assert.deepEqual(planoDiario({ dataProva: '2027-01-07', novas: 300, revisar: 5, agora }), { dias: 11, meta: 33 });
+  assert.equal(planoDiario({ dataProva: '2026-12-01', agora }).dias, 0);
+  const dias = { '2026-12-26': 3, '2026-12-27': 1, '2026-12-25': 9 };
+  assert.equal(sequenciaDias(dias, agora), 3);
+  assert.equal(sequenciaDias({ ...dias, '2026-12-28': 1 }, agora), 4);
+  assert.equal(sequenciaDias({}, agora), 0);
+  assert.equal(chaveDia(agora), '2026-12-28');
+});
+
+test('a prova mistura níveis fácil, médio e difícil', () => {
+  const conta = { 1: 0, 2: 0, 3: 0 };
+  for (let s = 0; s < 40; s++) {
+    for (const q of montarSimulado(BANCO, { total: 20, pesos: { motor: 1, inj: 1, elet: 1 }, rng: criarRng(s) })) conta[q.nivel]++;
+  }
+  const total = conta[1] + conta[2] + conta[3];
+  for (const n of [1, 3]) assert.ok(conta[n] / total > 0.18, JSON.stringify(conta));
 });

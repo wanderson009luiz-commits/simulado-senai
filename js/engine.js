@@ -25,19 +25,25 @@ export function embaralhar(lista, rng = Math.random) {
   return a;
 }
 
-// Questão do banco: { id, a: área, n: nível 1-3, c: contexto, p: pergunta, o: [correta, errada, errada, errada], e: explicação, f?: figura }
-// Questão pronta para a tela: alternativas embaralhadas e a posição da correta.
+// Questão do banco: { id, a: área, tm: tópico, n: nível 1-3, t: tipo, c: situação, p: comando,
+//   o: [correta, errada, errada, errada], e: por que a certa, w: [por que cada errada], f?: figura, fix?, k? }
+// `fix` mantém a ordem (figuras com opções A-D); nesse caso `k` é a posição da correta.
+// Questão pronta para a tela: alternativas embaralhadas, posição da correta e comentário de cada errada.
 export function prepararQuestao(q, rng = Math.random) {
-  const ordem = embaralhar([0, 1, 2, 3], rng);
+  const ordem = q.fix ? [0, 1, 2, 3] : embaralhar([0, 1, 2, 3], rng);
+  const certa = q.fix ? q.k ?? 0 : 0;
   return {
     id: q.id,
     area: q.a,
+    tm: q.tm ?? '',
+    tipo: q.t ?? 'direta',
     nivel: q.n ?? 2,
     contexto: q.c ?? '',
     pergunta: q.p,
     alternativas: ordem.map((i) => q.o[i]),
-    correta: ordem.indexOf(0),
+    correta: ordem.indexOf(certa),
     explicacao: q.e ?? '',
+    comentarios: ordem.map((i) => (i === certa ? '' : q.w?.[i > certa ? i - 1 : i] ?? '')),
     figura: q.f ?? null,
   };
 }
@@ -104,14 +110,31 @@ export function escolherDaArea(lista, n, progresso = {}, rng = Math.random) {
     .map((x) => x.q);
 }
 
+// Proporção de dificuldade de uma prova equilibrada.
+export const MIX_NIVEL = { 1: 0.3, 2: 0.45, 3: 0.25 };
+
 export function montarSimulado(banco, { total = 20, pesos, progresso = {}, rng = Math.random } = {}) {
   const porArea = agruparPorArea(banco);
   const pesosUsados = pesos ?? Object.fromEntries(Object.keys(porArea).map((k) => [k, 1]));
   const capacidade = Object.fromEntries(Object.keys(pesosUsados).map((k) => [k, porArea[k]?.length ?? 0]));
   const cotas = cotasPorArea(total, pesosUsados, capacidade, rng);
+  const somaCotas = Object.values(cotas).reduce((s, n) => s + n, 0);
+  const contagem = { 1: 0, 2: 0, 3: 0 };
+  const prioridade = (q) => (!progresso[q.id] ? 0 : progresso[q.id].ok ? 2 : 1);
   const escolhidas = [];
-  for (const [area, n] of Object.entries(cotas)) {
-    if (n > 0) escolhidas.push(...escolherDaArea(porArea[area], n, progresso, rng));
+  for (const [area, n] of embaralhar(Object.entries(cotas), rng)) {
+    if (n <= 0) continue;
+    const fila = escolherDaArea(porArea[area], porArea[area].length, progresso, rng);
+    for (let i = 0; i < n && fila.length; i++) {
+      // entre as de mesma prioridade (nunca vista, errada, certa), pega o nível que mais falta na prova
+      const melhor = prioridade(fila[0]);
+      const falta = (q) => MIX_NIVEL[q.n ?? 2] * somaCotas - contagem[q.n ?? 2];
+      let escolha = 0;
+      for (let j = 1; j < fila.length && prioridade(fila[j]) === melhor; j++) if (falta(fila[j]) > falta(fila[escolha])) escolha = j;
+      const [q] = fila.splice(escolha, 1);
+      contagem[q.n ?? 2]++;
+      escolhidas.push(q);
+    }
   }
   return embaralhar(escolhidas, rng).map((q) => prepararQuestao(q, rng));
 }
@@ -128,34 +151,91 @@ export function arredondar1(x) {
   return Math.round(x * 10) / 10;
 }
 
+const somar = (mapa, chave, ok) => {
+  const g = (mapa[chave] ??= { acertos: 0, total: 0, pct: 0 });
+  g.total++;
+  if (ok) g.acertos++;
+};
+
 // respostas[i] = índice escolhido na questão i (ou null se ficou em branco).
-export function corrigir(questoes, respostas) {
+// `unidades` = [{ nome, areas }]: como na prova de certificação, além dos 60% no geral é preciso
+// 60% em cada unidade (a básica de fundamentos e a específica).
+export function corrigir(questoes, respostas, { unidades = [] } = {}) {
   const porArea = {};
+  const porNivel = {};
   let acertos = 0;
   questoes.forEach((q, i) => {
     const ok = respostas[i] != null && respostas[i] === q.correta;
     if (ok) acertos++;
-    const a = (porArea[q.area] ??= { acertos: 0, total: 0, pct: 0 });
-    a.total++;
-    if (ok) a.acertos++;
+    somar(porArea, q.area, ok);
+    somar(porNivel, q.nivel ?? 2, ok);
   });
-  for (const a of Object.values(porArea)) a.pct = arredondar1((a.acertos / a.total) * 100);
+  const porUnidade = unidades
+    .map((u) => {
+      const dele = questoes.map((q, i) => ({ q, i })).filter(({ q }) => u.areas.includes(q.area));
+      const certas = dele.filter(({ q, i }) => respostas[i] === q.correta).length;
+      return { nome: u.nome, acertos: certas, total: dele.length, pct: dele.length ? arredondar1((certas / dele.length) * 100) : 0 };
+    })
+    .filter((u) => u.total > 0);
+  for (const g of [...Object.values(porArea), ...Object.values(porNivel)]) g.pct = arredondar1((g.acertos / g.total) * 100);
   const total = questoes.length;
   const pct = total ? arredondar1((acertos / total) * 100) : 0;
   return {
     acertos,
     total,
     pct,
-    aprovado: total > 0 && pct >= NOTA_MINIMA,
+    aprovado: total > 0 && pct >= NOTA_MINIMA && porUnidade.every((u) => u.pct >= NOTA_MINIMA),
     emBranco: respostas.slice(0, total).filter((r) => r == null).length + Math.max(0, total - respostas.length),
     porArea,
+    porNivel,
+    porUnidade,
   };
 }
 
-// progresso[id] = { v: vezes respondida, a: acertos, ok: a última foi certa?, t: quando }
+// Revisão espaçada (caixas de Leitner): acertou, sobe de caixa e demora mais para voltar; errou, volta já.
+export const INTERVALOS_DIAS = [0, 1, 3, 7, 15, 30];
+const DIA = 86_400_000;
+
+// progresso[id] = { v: vezes respondida, a: acertos, ok: a última foi certa?, t: quando, cx: caixa, d: volta em }
 export function registrar(progresso, id, ok, agora = Date.now()) {
-  const r = progresso[id] ?? { v: 0, a: 0, ok: false, t: 0 };
-  return { ...progresso, [id]: { v: r.v + 1, a: r.a + (ok ? 1 : 0), ok: !!ok, t: agora } };
+  const r = progresso[id] ?? { v: 0, a: 0, ok: false, t: 0, cx: 0 };
+  const cx = ok ? Math.min((r.cx ?? 0) + 1, INTERVALOS_DIAS.length - 1) : 0;
+  return { ...progresso, [id]: { v: r.v + 1, a: r.a + (ok ? 1 : 0), ok: !!ok, t: agora, cx, d: agora + INTERVALOS_DIAS[cx] * DIA } };
+}
+
+// Questões já vistas cuja data de revisão chegou: erradas primeiro, depois as mais atrasadas.
+export function paraRevisar(banco, progresso = {}, agora = Date.now()) {
+  return banco
+    .filter((q) => progresso[q.id] && (progresso[q.id].d ?? 0) <= agora)
+    .sort((x, y) => (progresso[x.id].ok - progresso[y.id].ok) || ((progresso[x.id].d ?? 0) - (progresso[y.id].d ?? 0)));
+}
+
+// Plano até a prova: quantos dias faltam e quantas questões por dia para ver tudo uma vez e revisar.
+export function planoDiario({ dataProva, novas = 0, revisar = 0, agora = Date.now() }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataProva ?? '')) return null;
+  const [a, m, d] = dataProva.split('-').map(Number);
+  const fim = new Date(a, m - 1, d, 23, 59, 59).getTime();
+  const dias = Math.ceil((fim - agora) / DIA);
+  if (dias <= 0) return { dias: 0, meta: 0 };
+  return { dias, meta: Math.min(120, Math.max(10, Math.ceil(novas / dias) + revisar)) };
+}
+
+export function chaveDia(agora = Date.now()) {
+  const x = new Date(agora);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+
+// Dias seguidos estudando (hoje conta se já respondeu; senão conta a partir de ontem).
+export function sequenciaDias(dias = {}, agora = Date.now()) {
+  let n = 0;
+  const x = new Date(agora);
+  x.setHours(12, 0, 0, 0);
+  if (!dias[chaveDia(x.getTime())]) x.setDate(x.getDate() - 1);
+  while (dias[chaveDia(x.getTime())]) {
+    n++;
+    x.setDate(x.getDate() - 1);
+  }
+  return n;
 }
 
 // Por área: quantas o banco tem, quantas já viu, quantas domina (última resposta certa) e o aproveitamento.
@@ -190,6 +270,11 @@ export function prontidao(stats, pesos) {
     pesoTotal += peso;
   }
   return pesoTotal ? arredondar1(soma / pesoTotal) : 0;
+}
+
+// O histórico guarda a prova inteira só das mais recentes; das antigas fica o resumo (o aparelho tem pouco espaço).
+export function enxugarHistorico(historico, completas = 5, maximo = 30) {
+  return historico.slice(0, maximo).map((h, i) => (i < completas ? h : { ...h, questoes: [], respostas: [], tempos: [] }));
 }
 
 export function idsComErro(banco, progresso = {}) {

@@ -7,6 +7,8 @@ import { chromium } from 'playwright-core';
 import { acharChromium } from '../../scripts/chromium.mjs';
 import { criarServidor } from '../../scripts/servir.mjs';
 import { PRATICA } from '../../data/pratica.js';
+import CASOS from '../../data/oficina.js';
+import { BANCO } from '../../js/banco.js?v=dev';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const pastaPrints = path.resolve(process.argv[2] || path.join(aqui, 'prints'));
@@ -187,10 +189,169 @@ try {
     await contexto.close();
   }
 
+  console.log('Plano do dia, revisão, resumos e teclado');
+  {
+    const { contexto, pagina, problemas } = await novaPagina(CEL);
+    await ir(pagina, '');
+    check((await pagina.textContent('.hoje')).includes('de 20 questões'), 'início mostra a meta do dia');
+    const d = new Date(Date.now() + 10 * 86400000);
+    const data = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await pagina.fill('#data-prova', data);
+    await pagina.waitForFunction(() => document.querySelector('.hoje').textContent.includes('para a prova'));
+    check((await pagina.textContent('.hoje')).includes('Faltam 10 dias'), 'data da prova vira contagem de dias');
+
+    // Uma questão vista há tempo aparece na revisão do dia.
+    await pagina.evaluate((id) => {
+      const e = JSON.parse(localStorage.getItem('torque-senai.v1'));
+      e.progresso[id] = { v: 1, a: 0, ok: false, t: 1, cx: 0, d: 1 };
+      localStorage.setItem('torque-senai.v1', JSON.stringify(e));
+    }, BANCO[0].id);
+    await pagina.reload();
+    await pagina.waitForSelector('[data-acao="revisao-dia"]');
+    check((await pagina.textContent('[data-acao="revisao-dia"]')).includes('(1)'), 'revisão do dia conta a questão atrasada');
+    await print(pagina, '11-hoje-celular');
+    await pagina.click('[data-acao="revisao-dia"]');
+    await pagina.waitForSelector('.questao');
+    check((await pagina.textContent('.q-pergunta')) === BANCO[0].p, 'revisão abre a questão certa');
+
+    await ir(pagina, '#/resumo');
+    check((await pagina.locator('.lista .item').count()) === 17, 'há resumo para as 17 áreas');
+    await pagina.click('.lista a[href="#/resumo/elet"]');
+    await pagina.waitForSelector('.pegadinha');
+    await print(pagina, '12-resumo-celular');
+    await pagina.click('[data-acao="treinar-area"]');
+    await pagina.waitForSelector('.questao');
+    check((await pagina.textContent('.q-topo')).includes('1 de 10'), 'o resumo leva a 10 questões da área');
+    await pagina.keyboard.press('b');
+    check(await pagina.isVisible('.explica'), 'tecla B responde');
+    await pagina.keyboard.press('ArrowRight');
+    check((await pagina.textContent('.q-topo')).includes('2 de 10'), 'seta avança');
+    await ir(pagina, '');
+    check(/1 de \d+ questões · 1 dia seguido/.test((await pagina.textContent('.hoje')).replace(/\s+/g, ' ')), 'resposta conta no dia e na sequência');
+    check(problemas.length === 0, `plano e resumos: console e rede limpos ${problemas.join(' | ')}`);
+    await contexto.close();
+  }
+
+  console.log('Simulado por unidade, boletim, impressão e treino dos erros');
+  {
+    const { contexto, pagina, problemas } = await novaPagina(CEL);
+    await ir(pagina, '#/simulados');
+    await pagina.click('[data-tipo="uc1"]');
+    await pagina.waitForSelector('.questao');
+    await pagina.keyboard.press('m');
+    check((await pagina.textContent('[data-acao="marcar"]')).includes('Marcada'), 'tecla M marca');
+    await pagina.keyboard.press('c');
+    check((await pagina.locator('.alt[data-i="2"].marcada').count()) === 1, 'tecla C responde na prova');
+    await pagina.waitForTimeout(1200);
+    await pagina.keyboard.press('ArrowRight');
+    check((await pagina.textContent('.q-topo')).includes('Questão 2 de'), 'seta vai à próxima questão');
+    await pagina.keyboard.press('a');
+    await pagina.locator('details.mapa summary').click();
+    await pagina.click('details.mapa [data-acao="entregar"]');
+    await pagina.waitForSelector('.resultado .selo');
+    const texto = await pagina.textContent('main');
+    check(texto.includes('Por unidade'), 'boletim mostra a nota por unidade');
+    check(texto.includes('O que estudar agora'), 'boletim diz o que estudar');
+    check(texto.includes('Seu tempo'), 'boletim mostra o tempo por questão');
+    const h = await pagina.evaluate(() => JSON.parse(localStorage.getItem('torque-senai.v1')).historico[0]);
+    check(h.tempos[0] >= 1 && h.porUnidade.length > 0, 'tempo e unidades guardados');
+    await pagina.locator('.rev').first().click();
+    await print(pagina, '13-boletim-celular');
+    await pagina.emulateMedia({ media: 'print' });
+    check(await pagina.isHidden('.nav') && await pagina.isHidden('.revisao'), 'impressão leva só o boletim');
+    await print(pagina, '14-boletim-impresso');
+    await pagina.emulateMedia({ media: 'screen' });
+    await pagina.click('[data-acao="treinar-erradas"]');
+    await pagina.waitForSelector('.placar');
+    check((await pagina.textContent('h1')).includes('errei'), 'treina só o que errou');
+    await pagina.click('.alt[data-i="0"]');
+    // Questões geradas na hora não têm comentário por alternativa; as do banco precisam conferir uma a uma.
+    const estudo = await pagina.evaluate(() => JSON.parse(localStorage.getItem('torque-senai.v1')).estudo.questoes);
+    const doBanco = estudo.map((q) => [q, BANCO.find((b) => b.id === q.id && b.p === q.pergunta)]).filter(([, b]) => b);
+    const conferido = doBanco.length > 0 && doBanco.every(([q, b]) => q.alternativas.every((alt, i) => {
+      const certa = b.fix ? b.k ?? 0 : 0;
+      const k = b.o.indexOf(alt);
+      return i === q.correta ? k === certa && q.comentarios[i] === '' : q.comentarios[i] === (b.w?.[k > certa ? k - 1 : k] ?? '');
+    }));
+    check(conferido, 'no treino dos erros cada comentário fica na sua alternativa');
+    check(problemas.length === 0, `boletim: console e rede limpos ${problemas.join(' | ')}`);
+    await contexto.close();
+  }
+
+  console.log('Oficina virtual: atendimento aprovado e reprovado por segurança');
+  {
+    const caso = CASOS.find((c) => c.id === 'of-alternador');
+    const chaves = caso.testes.filter((t) => t.tipo === 'chave');
+    const risco = caso.testes.find((t) => t.tipo === 'risco');
+    const { contexto, pagina, problemas } = await novaPagina(CEL);
+    await ir(pagina, '#/oficina');
+    check((await pagina.locator('.lista .item').count()) === CASOS.length, `lista os ${CASOS.length} casos`);
+    await pagina.click('a[href="#/oficina/of-alternador"]');
+    await pagina.waitForSelector('[data-acao="of-seg"]');
+    await pagina.click('[data-acao="of-seg"][data-i="0"]');
+    for (const t of chaves) await pagina.click(`[data-acao="of-teste"][data-t="${t.id}"]`);
+    check((await pagina.locator('.achado').count()) === chaves.length, 'cada verificação mostra o que se achou');
+    check((await pagina.locator('.achado .fig').count()) === 1, 'o teste de ripple mostra a forma de onda');
+    await pagina.reload();
+    await pagina.waitForSelector('[data-acao="of-concluir"]');
+    check((await pagina.locator('.achado').count()) === chaves.length, 'recarregar não perde o atendimento');
+    await pagina.click('[data-acao="of-concluir"]');
+    await pagina.click('[data-acao="of-diag"][data-i="0"]');
+    await pagina.click('[data-acao="of-cons"][data-i="0"]');
+    check((await pagina.textContent('.resultado')).includes('APROVADO'), 'caminho certo aprova');
+    check((await pagina.textContent('.resultado')).includes('Nota 100'), 'caminho essencial vale 100');
+    check(await semRolagemLateral(pagina), 'relatório do caso sem rolagem para os lados');
+    await print(pagina, '15-oficina-aprovado-celular');
+    await ir(pagina, '#/oficina');
+    check((await pagina.textContent('a[href="#/oficina/of-alternador"]')).includes('aprovado (100)'), 'a lista guarda a melhor nota');
+    await print(pagina, '17-oficina-lista-celular');
+
+    await ir(pagina, '#/oficina/of-alternador');
+    await pagina.click('[data-acao="of-novo"]');
+    await pagina.click('[data-acao="of-seg"][data-i="0"]');
+    await pagina.click(`[data-acao="of-teste"][data-t="${risco.id}"]`);
+    for (const t of chaves) await pagina.click(`[data-acao="of-teste"][data-t="${t.id}"]`);
+    await pagina.click('[data-acao="of-concluir"]');
+    await pagina.click('[data-acao="of-diag"][data-i="0"]');
+    await pagina.click('[data-acao="of-cons"][data-i="0"]');
+    check((await pagina.textContent('.resultado')).includes('REFAZER'), 'ação de risco reprova');
+    check((await pagina.textContent('main')).includes('Erros de segurança'), 'o relatório aponta o erro de segurança');
+    await print(pagina, '16-oficina-reprovado-celular');
+    await ir(pagina, '#/oficina');
+    check((await pagina.textContent('a[href="#/oficina/of-alternador"]')).includes('aprovado (100)'), 'tentativa pior não apaga a aprovação');
+    check(problemas.length === 0, `oficina: console e rede limpos ${problemas.join(' | ')}`);
+    await contexto.close();
+  }
+
+  console.log('Sem internet depois da primeira visita');
+  {
+    const outro = criarServidor();
+    await new Promise((ok) => outro.listen(0, '127.0.0.1', ok));
+    const local = `http://127.0.0.1:${outro.address().port}/`;
+    const { contexto, pagina } = await novaPagina(CEL);
+    await pagina.goto(local);
+    await pagina.waitForSelector('main h1');
+    // No site publicado (https) o próprio app registra; aqui o teste registra.
+    await pagina.evaluate(async () => {
+      await navigator.serviceWorker.register('./sw.js?v=dev');
+      await navigator.serviceWorker.ready;
+    });
+    await pagina.waitForFunction(async () => !!navigator.serviceWorker.controller && (await (await caches.open('torque-dev')).keys()).length >= 40);
+    outro.closeAllConnections();
+    await new Promise((ok) => outro.close(ok));
+    await pagina.reload();
+    await pagina.waitForSelector('main h1');
+    check((await pagina.textContent('h1')).includes('Manutenção Automotiva'), 'abre sem servidor');
+    await pagina.goto(`${local}#/oficina/of-fuga`);
+    await pagina.waitForSelector('[data-acao="of-seg"]');
+    check(true, 'oficina funciona sem servidor');
+    await contexto.close();
+  }
+
   console.log('320 px e desktop sem rolagem lateral nas telas principais');
   for (const [nome, vp] of [['320', MINI], ['desktop', DESK]]) {
     const { contexto, pagina, problemas } = await novaPagina(vp);
-    for (const rota of ['#/simulados', '#/treino', '#/paquimetro', '#/micrometro', '#/pratica/freios', '#/cartoes/obd', '#/desempenho', '#/info']) {
+    for (const rota of ['#/simulados', '#/oficina', '#/oficina/of-alternador', '#/resumo', '#/resumo/elet', '#/treino', '#/paquimetro', '#/micrometro', '#/pratica/freios', '#/cartoes/obd', '#/desempenho', '#/info']) {
       await ir(pagina, rota);
       check(await semRolagemLateral(pagina), `${nome} ${rota}: sem rolagem para os lados`);
     }

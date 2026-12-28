@@ -265,6 +265,71 @@ legend { font-family: var(--titulo); font-size: 1.2rem; font-weight: 700; margin
 .cartao-mem.virado { border-color: var(--laranja); box-shadow: 6px 6px 0 var(--laranja); }
 .fontes li { word-break: break-word; }
 
+/* Comentário de cada alternativa, chips e figuras de banca */
+.coment { display: block; margin-top: 0.3rem; font-size: 0.85rem; line-height: 1.35; color: var(--tinta-2); }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip-tipo { background: #fff1e6; color: var(--laranja-escuro); }
+.chip-nivel { background: #eee9de; color: var(--tinta-2); }
+.q-contexto, .q-pergunta { white-space: pre-line; }
+.tabela-caixa { overflow-x: auto; margin: 0.4rem 0 0.7rem; }
+.fig-tabela { width: 100%; border-collapse: collapse; font-size: 0.85rem; background: #fff; }
+.fig-tabela caption { text-align: left; font-family: var(--mono); font-size: 0.75rem; color: var(--tinta-2); padding-bottom: 0.3rem; }
+.fig-tabela th, .fig-tabela td { border: 1px solid var(--linha); padding: 0.35rem 0.5rem; text-align: center; }
+.fig-tabela thead th { background: #f1ede3; font-weight: 700; }
+.fig-tabela tbody th { text-align: left; font-weight: 700; }
+.fig-tabela td { font-family: var(--mono); }
+.fig-caixa .fig-comp, .fig-caixa .fig-circ, .fig-caixa .fig-onda, .fig-caixa .fig-vistas { width: 100%; margin: 0 auto; }
+.fig-caixa .fig-comp { max-width: 380px; }
+.fig-caixa .fig-vistas { max-width: 440px; }
+.fig-caixa.ampla .fig { width: 190%; max-width: none; }
+.fig-onda .fig-mini { font-size: 21px; }
+.fig-circ .fig-num-p { font-size: 22px; }
+.fig-circ .fig-mini { font-size: 18px; }
+.fig-tela { fill: #10151f; }
+.fig-grade { stroke: #2d3748; stroke-width: 1; }
+.fig-sinal { fill: none; stroke: #ffd23f; stroke-width: 2.4; }
+.fig-sinal-2 { fill: none; stroke: #4cc9f0; stroke-width: 2.4; }
+.fig-mini { font-family: var(--mono); font-size: 15px; fill: #4a5466; }
+.fig-c1 { fill: #ffd23f; }
+.fig-c2 { fill: #1f4e8c; }
+.fig-onda .fig-c2 { fill: #4cc9f0; }
+.fig-fio { fill: none; stroke: #18202c; stroke-width: 2.5; }
+.fig-medida { fill: #e4570f; }
+.fig-ponteiro { stroke: #18202c; stroke-width: 5; stroke-linecap: round; }
+.fig-ponteiro-p { stroke: #e4570f; stroke-width: 4; stroke-linecap: round; }
+.fig-eixo { fill: #18202c; }
+.fig-face-topo { fill: #f4f6f9; }
+.fig-face-frente { fill: #dbe2ec; }
+.fig-face-lado { fill: #c3ccda; }
+.fig-aresta { stroke: #18202c; stroke-width: 2.2; stroke-linecap: round; }
+
+/* Plano do dia, boletim, resumos e oficina */
+.hoje p { margin: 0.25rem 0; }
+.hoje .acoes { margin: 0.6rem 0 0.3rem; }
+.data-prova { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 0.9rem; }
+.data-prova input { min-height: 44px; padding: 0.3rem 0.6rem; border: 2px solid var(--linha); border-radius: 10px; background: #fff; }
+.lista.estudo { list-style: none; margin: 0; padding: 0; }
+.estudar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.8rem; background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; padding: 0.4rem 0.9rem; }
+.estudar .btn-link { text-decoration: underline; }
+a.btn-link { display: inline-flex; align-items: center; }
+.pegadinha { background: #fff8ea; border-color: #eeddb0; }
+.etapa > p:first-of-type { margin-top: 0; }
+.cartao .achados { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.45rem; }
+.achado { border: 1px solid var(--linha); border-left: 5px solid var(--azul); border-radius: 10px; padding: 0.55rem 0.7rem; background: #fff; }
+.achado strong { display: block; font-size: 0.95rem; }
+.achado span { display: block; font-size: 0.92rem; color: var(--tinta-2); }
+.achado-chave { border-left-color: var(--verde); }
+.achado-erro, .achado-risco { border-left-color: var(--vermelho); }
+.cartao .alts { margin-top: 0.4rem; }
+
+@media print {
+  .nav, .topo, .acoes, .voltar, .revisao, .sem-impressao, .aviso, .estudar span { display: none !important; }
+  body { background: #fff; font-size: 12pt; }
+  .conteudo { padding: 0; max-width: none; }
+  .resultado, .cartao, .areas li { box-shadow: none; break-inside: avoid; }
+  .barra, .barra span, .selo { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
 @media (min-width: 640px) {
   .hero { grid-template-columns: 1.4fr 1fr; padding: 1.4rem; }
   .ladrilhos { grid-template-columns: repeat(4, 1fr); }

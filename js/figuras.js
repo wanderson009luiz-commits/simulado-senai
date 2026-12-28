@@ -1,6 +1,7 @@
 // Desenho (SVG) do paquímetro e do micrômetro para as leituras. Só atributos de apresentação e
 // classes CSS, porque a política de segurança da página bloqueia atributo de estilo embutido.
 import { RES_PAQUIMETRO } from './geradores.js?v=dev';
+import { svgComparador, svgOnda, svgCircuito, svgVistas, htmlTabela } from './figuras-extra.js?v=dev';
 
 const NS = 'http://www.w3.org/2000/svg';
 const f2 = (x) => Math.round(x * 100) / 100;
@@ -88,5 +89,10 @@ export function svgFigura(figura, opcoes) {
   if (!figura) return '';
   if (figura.tipo === 'paquimetro') return svgPaquimetro(figura, opcoes);
   if (figura.tipo === 'micrometro') return svgMicrometro(figura, opcoes);
+  if (figura.tipo === 'comparador') return svgComparador(figura);
+  if (figura.tipo === 'onda') return svgOnda(figura);
+  if (figura.tipo === 'circuito') return svgCircuito(figura);
+  if (figura.tipo === 'vistas') return svgVistas(figura);
+  if (figura.tipo === 'tabela') return htmlTabela(figura);
   return '';
 }

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,4 +62,26 @@ test('a publicação só sai depois dos testes e carimba a versão', () => {
   assert.match(wf, /npm run test:e2e/);
   assert.match(wf, /s\/\?v=dev\/\?v=\$V\/g/);
   assert.match(wf, /const VERSAO = '\$V';/);
+});
+
+test('o app guarda para uso sem internet todos os arquivos que ele importa', () => {
+  const sw = ler('sw.js');
+  const lista = [...sw.match(/const ARQUIVOS = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const u of lista) if (u !== './') assert.ok(existe(u), `sw.js lista arquivo que não existe: ${u}`);
+  const dados = fs.readdirSync(path.join(raiz, 'data')).map((n) => `data/${n}`);
+  for (const arq of [...jsArquivos, ...dados]) assert.ok(lista.includes(`./${arq}?v=dev`), `falta no sw.js: ${arq}`);
+  for (const nome of fs.readdirSync(path.join(raiz, 'fonts')).filter((n) => n.endsWith('.woff2'))) assert.ok(lista.includes(`./fonts/${nome}`), `falta a fonte ${nome}`);
+});
+
+test('ao atualizar, o service worker só apaga as cópias antigas deste app', async () => {
+  const guardados = new Set(['torque-antigo', 'torque-dev', 'outro-app-v1', 'cache-do-vizinho']);
+  const ouvintes = {};
+  vm.runInNewContext(ler('sw.js'), {
+    self: { addEventListener: (tipo, f) => { ouvintes[tipo] = f; }, skipWaiting() {}, clients: { claim: async () => {} }, location: { origin: 'https://exemplo.test' } },
+    caches: { keys: async () => [...guardados], delete: async (k) => guardados.delete(k) },
+  });
+  let espera;
+  ouvintes.activate({ waitUntil: (p) => { espera = p; } });
+  await espera;
+  assert.deepEqual([...guardados].sort(), ['cache-do-vizinho', 'outro-app-v1', 'torque-dev']);
 });
