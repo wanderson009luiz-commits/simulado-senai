@@ -34,7 +34,12 @@ async function novaPagina(viewport) {
   const problemas = [];
   pagina.on('console', (m) => { if (m.type() === 'error') problemas.push(`console: ${m.text()}`); });
   pagina.on('pageerror', (e) => problemas.push(`erro: ${e.message}`));
-  pagina.on('requestfailed', (r) => problemas.push(`falhou: ${r.url()}`));
+  // ERR_ABORTED é o navegador cancelando um download porque o próprio teste recarregou ou trocou
+  // a página. Arquivo que falta chega como resposta 404 e é pego logo abaixo.
+  pagina.on('requestfailed', (r) => {
+    const motivo = r.failure()?.errorText;
+    if (motivo !== 'net::ERR_ABORTED') problemas.push(`falhou (${motivo}): ${r.url()}`);
+  });
   pagina.on('response', (r) => { if (r.status() >= 400) problemas.push(`${r.status()}: ${r.url()}`); });
   pagina.on('dialog', (d) => d.accept());
   return { contexto, pagina, problemas };
