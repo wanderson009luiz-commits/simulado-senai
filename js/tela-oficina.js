@@ -16,6 +16,9 @@ const oficina = (estado) => {
 // Unidade e área; quando têm o mesmo nome, aparece uma vez só.
 const rotulos = (c) => [...new Set([c.uc, nomeArea(c.area)])];
 
+// Como cada verificação feita é marcada no relatório; as de apoio ficam sem selo.
+const SELOS = { chave: ['✓', 'Verificação indispensável'], erro: ['✗', 'Não prova a causa'], risco: ['✗', 'Ação de risco'] };
+
 export function telaLista(estado) {
   const of = oficina(estado);
   const feitos = CASOS.filter((c) => of.melhor[c.id]?.ok).length;
@@ -54,7 +57,10 @@ export function telaCaso(estado, id, { manterRolagem = false } = {}) {
     const x = porId.get(tid);
     gasto += x.min;
     const marca = fim ? ` achado-${x.tipo}` : '';
-    return `<li class="achado${marca}"><strong>${esc(x.t)}</strong><span>${esc(x.r)}</span>${x.f ? `<div class="fig-caixa">${svgFigura(x.f, {})}</div>` : ''}</li>`;
+    // Selo ✓/✗ como na correção das questões: o resultado não depende só da cor.
+    const [sinal, nome] = (fim && SELOS[x.tipo]) || [];
+    const selo = sinal ? `<b class="selo-rev" role="img" aria-label="${nome}" title="${nome}">${sinal}</b>` : '';
+    return `<li class="achado${marca}"><strong>${selo}${esc(x.t)}</strong><span>${esc(x.r)}</span>${x.f ? `<div class="fig-caixa">${svgFigura(x.f, {})}</div>` : ''}</li>`;
   }).join('');
   const pendentes = t.ordem.testes.filter((tid) => !t.feitos.includes(tid))
     .map((tid) => `<button class="alt" data-acao="of-teste" data-t="${tid}"><span>${esc(porId.get(tid).t)}<small class="coment">${porId.get(tid).min} min</small></span></button>`).join('');

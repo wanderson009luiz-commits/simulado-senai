@@ -321,6 +321,7 @@ try {
     await pagina.click('[data-acao="of-cons"][data-i="0"]');
     check((await pagina.textContent('.resultado')).includes('REFAZER'), 'ação de risco reprova');
     check((await pagina.textContent('main')).includes('Erros de segurança'), 'o relatório aponta o erro de segurança');
+    check((await pagina.locator('.achado-risco .selo-rev').count()) === 1, 'a ação de risco aparece marcada, não só pela cor');
     await print(pagina, '16-oficina-reprovado-celular');
     await ir(pagina, '#/oficina');
     check((await pagina.textContent('a[href="#/oficina/of-alternador"]')).includes('aprovado (100)'), 'tentativa pior não apaga a aprovação');
